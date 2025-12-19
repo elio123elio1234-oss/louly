@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Louly | Simplify Team Attendance</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@700&family=Outfit:wght@300;400;500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        heading: ['"Outfit"', 'sans-serif'],
+                        logo: ['"Comfortaa"', 'cursive'],
+                    },
+                    animation: {
+                        'blob': 'blob 10s infinite',
+                        'float': 'float 6s ease-in-out infinite',
+                    },
+                    keyframes: {
+                        blob: {
+                            '0%': { transform: 'translate(0px, 0px) scale(1)' },
+                            '33%': { transform: 'translate(30px, -50px) scale(1.1)' },
+                            '66%': { transform: 'translate(-20px, 20px) scale(0.9)' },
+                            '100%': { transform: 'translate(0px, 0px) scale(1)' },
+                        },
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0)' },
+                            '50%': { transform: 'translateY(-20px)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* --- 1. CORE LAYOUT --- */
+        body {
+            background-color: #020617;
+            color: #ffffff;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .aurora-container {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100vh; z-index: -1;
+            background: #020617; overflow: hidden;
+        }
+        .aurora-blob {
+            position: absolute; border-radius: 50%; filter: blur(100px); opacity: 0.4;
+            animation: blob-float 20s infinite alternate cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        @keyframes blob-float {
+            0% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(30px, -50px) scale(1.2); }
+            100% { transform: translate(-20px, 20px) scale(0.9); }
+        }
+        .grid-overlay {
+            position: fixed; inset: 0; z-index: -1;
+            background-image: 
+                linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+            background-size: 60px 60px;
+            mask-image: radial-gradient(circle at center, black 40%, transparent 100%);
+        }
+
+        .glass-panel {
+            background: rgba(17, 24, 39, 0.6);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 20px 50px -10px rgba(0, 0, 0, 0.5);
+        }
+        
+        /* --- SPOTLIGHT EFFECT --- */
+        .bento-card {
+            background: rgba(30, 41, 59, 0.4);
+            border-radius: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            overflow: hidden;
+            transition: transform 0.3s ease, border-color 0.3s ease;
+            position: relative;
+        }
+        
+        .bento-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            border-radius: 24px;
+            background: radial-gradient(
+                800px circle at var(--mouse-x) var(--mouse-y), 
+                rgba(255, 255, 255, 0.06), 
+                transparent 40%
+            );
+            z-index: 1;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+            pointer-events: none;
+        }
+
+        .bento-card:hover::before {
+            opacity: 1;
+        }
+
+        .bento-card:hover { border-color: rgba(168, 85, 247, 0.3); }
+
+        /* --- 2. APP SPECIFIC STYLES --- */
+        
+        /* Exact Pill Colors */
+        .bg-green-100 { background-color: rgba(16, 185, 129, 0.15) !important; color: #34d399 !important; border: 1px solid rgba(16, 185, 129, 0.2); }
+        .bg-blue-100 { background-color: rgba(59, 130, 246, 0.15) !important; color: #60a5fa !important; border: 1px solid rgba(59, 130, 246, 0.2); }
+        .bg-red-100 { background-color: rgba(239, 68, 68, 0.15) !important; color: #f87171 !important; border: 1px solid rgba(239, 68, 68, 0.2); }
+        .bg-yellow-100 { background-color: rgba(234, 179, 8, 0.15) !important; color: #fbbf24 !important; border: 1px solid rgba(234, 179, 8, 0.2); }
+        .bg-purple-100 { background-color: rgba(168, 85, 247, 0.15) !important; color: #c084fc !important; border: 1px solid rgba(168, 85, 247, 0.2); }
+
+        .status-pill {
+            display: inline-block; border-radius: 9999px; white-space: nowrap;
+            font-weight: 600; line-height: 1; padding: 0.35rem 0.7rem; font-size: 0.75rem;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .status-pill.updating { transform: scale(0.9); opacity: 0.7; filter: blur(2px); }
+        .status-pill.updated { animation: pop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes pop { 50% { transform: scale(1.15); } }
+
+        .sticky-col { position: sticky; left: 0; z-index: 20; isolation: isolate; background-color: #111827; border-right: 1px solid rgba(255,255,255,0.05); } 
+        
+        .day-header-today {
+            font-weight: 700 !important;
+            background: linear-gradient(135deg, #ff69b4, #f472b6, #ec4899, #ff69b4);
+            background-size: 300% 300%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: gradient-shift 6s ease infinite;
+        }
+        @keyframes gradient-shift { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+
+        /* --- 3. CALENDAR (PLANNER) STYLES --- */
+        .planner-day-cell {
+            min-height: 80px; 
+            background-color: rgba(31, 41, 55, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            position: relative; padding: 0.25rem;
+            display: flex; flex-direction: column; gap: 2px;
+            transition: background-color 0.2s;
+        }
+        .planner-day-cell:hover { background-color: rgba(255,255,255,0.05); }
+        .planner-day-number { font-weight: 600; font-size: 0.75rem; color: #d1d5db; margin-bottom: 2px; }
+        
+        .planner-day-cell.other-month { background-color: rgba(0,0,0,0.2); opacity: 0.5; }
+        .planner-day-cell.today { background-color: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.3); }
+        .planner-day-cell.today .planner-day-number { color: #60a5fa; }
+
+        .planner-event-row {
+            font-size: 9px; display: flex; align-items: center; padding: 1px 3px;
+            border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .planner-dot { height: 5px; width: 5px; border-radius: 50%; display: inline-block; margin-right: 3px; }
+
+        .perspective-container { perspective: 2000px; transform-style: preserve-3d; }
+        .app-mockup {
+            transform: rotateX(15deg) rotateY(0deg) rotateZ(-2deg) scale(0.9);
+            transform-origin: center top;
+            transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+            box-shadow: 0 50px 100px -20px rgba(0,0,0,0.7);
+        }
+        .app-mockup:hover { transform: rotateX(5deg) rotateY(0deg) rotateZ(0deg) scale(0.95); }
+
+        .text-gradient {
+            background: linear-gradient(135deg, #fff 0%, #a855f7 50%, #ec4899 100%);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        
+        .btn-glow {
+            background: linear-gradient(90deg, #ec4899, #8b5cf6, #3b82f6);
+            background-size: 200% 100%; animation: shimmer 3s infinite linear;
+            transition: all 0.3s ease;
+        }
+        .btn-glow:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(0,0,0,0.3); }
+        @keyframes shimmer { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 99px; }
+    </style>
+</head>
+<body class="selection:bg-purple-500 selection:text-white">
+
+    <svg width="0" height="0" style="position:absolute; visibility:hidden;">
+        <defs>
+            <linearGradient id="logoGradient" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" style="stop-color:#FF3399;stop-opacity:1" /> 
+                <stop offset="50%" style="stop-color:#FF40FF;stop-opacity:1" /> 
+                <stop offset="100%" style="stop-color:#9D40FF;stop-opacity:1" /> 
+            </linearGradient>
+        </defs>
+    </svg>
+
+    <div class="aurora-container">
+        <div class="aurora-blob bg-purple-600 w-[800px] h-[800px] -top-40 -left-40 mix-blend-screen opacity-20"></div>
+        <div class="aurora-blob bg-blue-600 w-[600px] h-[600px] bottom-0 right-0 mix-blend-screen opacity-20 animation-delay-2000"></div>
+        <div class="aurora-blob bg-pink-600 w-[500px] h-[500px] top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 mix-blend-screen opacity-20 animation-delay-4000"></div>
+    </div>
+    <div class="grid-overlay"></div>
+
+    <nav class="fixed w-full z-50 top-0 transition-all duration-300" id="navbar">
+        <div class="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
+            <div class="flex items-center cursor-pointer">
+                <svg class="h-10 w-auto" viewBox="0 0 300 100" fill="none">
+                    <text x="110" y="55%" dominant-baseline="middle" text-anchor="middle" font-family="'Comfortaa', cursive" font-weight="700" font-size="75" fill="url(#logoGradient)" letter-spacing="-2">louly</text>
+                    <path d="M50,80 Q110,95 170,80" fill="none" stroke="url(#logoGradient)" stroke-width="6" stroke-linecap="round" />
+                </svg>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <a href="#pricing" class="text-sm font-medium text-gray-400 hover:text-white transition-colors hidden sm:block">Pricing</a>
+                <a href="https://app.louly.co.il" class="text-sm font-medium text-gray-400 hover:text-white transition-colors hidden sm:block">Login</a>
+                <a href="https://app.louly.co.il" class="relative inline-flex h-10 overflow-hidden rounded-full p-[1px] focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 focus:ring-offset-slate-50">
+                    <span class="absolute inset-[-1000%] animate-[spin_2s_linear_infinite] bg-[conic-gradient(from_90deg_at_50%_50%,#E2CBFF_0%,#393BB2_50%,#E2CBFF_100%)]"></span>
+                    <span class="inline-flex h-full w-full cursor-pointer items-center justify-center rounded-full bg-slate-950 px-6 py-1 text-sm font-medium text-white backdrop-blur-3xl">
+                        Get Started
+                    </span>
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <section class="relative pt-32 pb-20 lg:pt-48 overflow-visible perspective-container min-h-screen flex flex-col items-center">
+        <div class="max-w-5xl mx-auto px-6 text-center z-10">
+            
+            <div class="w-screen -ml-6 flex justify-center md:w-full md:ml-0 mb-8">
+                <div class="gsap-hero-el inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/10 bg-white/5 backdrop-blur-md">
+                    <span class="flex h-2 w-2 rounded-full bg-green-400 animate-pulse"></span>
+                    <span class="text-xs font-medium text-green-300 tracking-wide uppercase">Live: Planner Update</span>
+                </div>
+            </div>
+            
+            <h1 class="gsap-hero-el font-heading text-5xl sm:text-6xl md:text-7xl lg:text-8xl font-extrabold tracking-tight mb-6 leading-[1.1] mx-auto w-screen -ml-6 px-4 md:w-full md:mx-auto md:px-0 md:max-w-[95vw]">
+                Sync Your Team.<br/>
+                <span class="text-gradient">Effortlessly.</span>
+            </h1>
+            
+            <p class="gsap-hero-el mt-4 mx-auto text-lg text-gray-400 leading-relaxed mb-12 w-screen -ml-6 px-6 md:w-full md:mx-auto md:px-0 sm:max-w-2xl">
+                Stop chasing spreadsheets. Experience the future of workforce management with real-time visibility, smart planning, and beautiful analytics.
+            </p>
+
+            <div class="gsap-hero-el app-mockup relative w-full max-w-7xl mx-auto glass-panel rounded-2xl border border-white/10 overflow-hidden group">
+                <div class="bg-gray-900/80 border-b border-white/5 p-4 flex items-center gap-4">
+                    <div class="flex gap-2">
+                        <div class="w-3 h-3 rounded-full bg-red-500/50"></div>
+                        <div class="w-3 h-3 rounded-full bg-yellow-500/50"></div>
+                        <div class="w-3 h-3 rounded-full bg-green-500/50"></div>
+                    </div>
+                    <div class="flex-1 bg-gray-800/50 rounded-lg px-4 py-1.5 text-xs text-gray-500 font-mono text-center border border-white/5 mx-auto max-w-md hidden sm:block">
+                        louly.co.il
+                    </div>
+                </div>
+
+                <div class="p-4 md:p-8 bg-[#0f172a] min-h-[500px] overflow-hidden relative">
+                    <div class="absolute top-0 right-0 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                        <div>
+                            <h2 class="text-2xl font-bold text-white">Team View</h2>
+                            <p class="text-sm text-gray-400">Live Status • Week 42</p>
+                        </div>
+                        <div class="flex gap-3">
+                            <span class="px-3 py-1 rounded-full bg-gray-800 border border-gray-700 text-xs text-gray-300 flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span> Live Updates
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-xl border border-white/5 shadow-2xl">
+                        <table class="w-full text-sm divide-y divide-gray-700/50 table-fixed">
+                            <thead class="bg-gray-800/50 text-xs uppercase text-gray-400">
+                                <tr>
+                                    <th class="px-4 py-4 text-left w-28 md:w-64 sticky-col z-20">Employee</th>
+                                    
+                                    <th class="px-2 py-4 text-center w-[5.5rem] md:w-32">Sun<br><span class="text-[10px] opacity-50">10/12</span></th>
+                                    <th class="px-2 py-4 text-center w-[5.5rem] md:w-32">Mon<br><span class="text-[10px] opacity-50">11/12</span></th>
+                                    <th class="px-2 py-4 text-center text-pink-400 day-header-today w-[5.5rem] md:w-32">Tue<br><span class="text-[10px] opacity-100">Today</span></th>
+                                    <th class="px-2 py-4 text-center w-[5.5rem] md:w-32">Wed<br><span class="text-[10px] opacity-50">13/12</span></th>
+                                    <th class="px-2 py-4 text-center w-[5.5rem] md:w-32">Thu<br><span class="text-[10px] opacity-50">14/12</span></th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-700/50 bg-gray-900/40" id="hero-table-body">
+                                </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="py-24 relative z-10">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="text-center mb-16">
+                <h2 class="text-3xl md:text-5xl font-bold mb-4 font-heading">Everything you need. <br/><span class="text-gray-500">Nothing you don't.</span></h2>
+                
+                <p class="text-lg text-gray-400 max-w-2xl mx-auto mt-4 px-4">
+                    Get the big picture. Plan sprints effectively with a clear monthly overview of your team's availability.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 auto-rows-[300px]">
+                
+                <div class="bento-card row-span-2 md:col-span-2 md:row-span-2 p-8 flex flex-col h-[550px] md:h-auto" id="calendar-card">
+                    <div class="mb-4 flex justify-between items-start relative z-10">
+                        <div>
+                            <h3 class="text-2xl font-bold text-white mb-2">Team Calendar</h3>
+                            <p class="text-gray-400 text-sm">Monthly overview with event stacking.</p>
+                        </div>
+                        <span class="text-xs font-bold text-gray-500 border border-gray-700 px-2 py-1 rounded bg-gray-800">DEC 2025</span>
+                    </div>
+                    
+                    <div class="flex-1 bg-gray-900/50 rounded-xl border border-white/5 overflow-hidden flex flex-col relative z-10 overflow-x-auto">
+                        <div class="min-w-[600px] md:min-w-0 h-full flex flex-col">
+                            <div class="grid grid-cols-7 gap-px border-b border-white/5 bg-gray-800/30">
+                                <div class="p-2 text-center text-[10px] font-bold text-gray-500 uppercase">Su</div>
+                                <div class="p-2 text-center text-[10px] font-bold text-gray-500 uppercase">Mo</div>
+                                <div class="p-2 text-center text-[10px] font-bold text-gray-500 uppercase">Tu</div>
+                                <div class="p-2 text-center text-[10px] font-bold text-gray-500 uppercase">We</div>
+                                <div class="p-2 text-center text-[10px] font-bold text-gray-500 uppercase">Th</div>
+                                <div class="p-2 text-center text-[10px] font-bold text-gray-500 uppercase">Fr</div>
+                                <div class="p-2 text-center text-[10px] font-bold text-gray-500 uppercase">Sa</div>
+                            </div>
+                            <div class="grid grid-cols-7 gap-px flex-1 bg-gray-800/20" id="bento-calendar-grid">
+                                </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 flex flex-wrap gap-3 justify-center relative z-10">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-yellow-500"></span>
+                            <span class="text-[10px] text-gray-400">Day Off</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+                            <span class="text-[10px] text-gray-400">Home</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-red-500"></span>
+                            <span class="text-[10px] text-gray-400">Vacation</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-orange-500"></span>
+                            <span class="text-[10px] text-gray-400">Sick</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-purple-500"></span>
+                            <span class="text-[10px] text-gray-400">Event</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bento-card p-6 flex flex-col justify-between group min-h-[250px] relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-pink-500/20 blur-3xl rounded-full group-hover:bg-pink-500/30 transition-colors"></div>
+                    
+                    <div class="relative z-10">
+                        <div class="w-10 h-10 rounded-full bg-pink-500/20 flex items-center justify-center mb-4">
+                            <svg class="w-5 h-5 text-pink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                        </div>
+                        <h3 class="text-xl font-bold text-white">Smart Analytics</h3>
+                        <p class="text-gray-400 text-sm mt-2">Track office trends with beautiful visual reports.</p>
+                    </div>
+
+                    <div class="flex justify-around items-end mt-4 relative z-10 px-1">
+                        
+                        <div class="flex flex-col items-center gap-2">
+                            <div class="relative w-14 h-14">
+                                <svg class="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                                    <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="8"></circle>
+                                    <circle class="stat-circle" cx="50" cy="50" r="42" fill="none" stroke="#34d399" stroke-width="8" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="264" data-to="74"></circle>
+                                </svg>
+                                <div class="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white">72%</div>
+                            </div>
+                            <span class="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Office</span>
+                        </div>
+
+                        <div class="flex flex-col items-center gap-2">
+                            <div class="relative w-14 h-14">
+                                <svg class="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                                    <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="8"></circle>
+                                    <circle class="stat-circle" cx="50" cy="50" r="42" fill="none" stroke="#60a5fa" stroke-width="8" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="264" data-to="203"></circle>
+                                </svg>
+                                <div class="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white">23%</div>
+                            </div>
+                            <span class="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Home</span>
+                        </div>
+
+                        <div class="flex flex-col items-center gap-2">
+                            <div class="relative w-14 h-14">
+                                <svg class="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                                    <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="8"></circle>
+                                    <circle class="stat-circle" cx="50" cy="50" r="42" fill="none" stroke="#f87171" stroke-width="8" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="264" data-to="251"></circle>
+                                </svg>
+                                <div class="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white">5%</div>
+                            </div>
+                            <span class="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Sick</span>
+                        </div>
+
+                    </div>
+                </div>
+
+                <div class="bento-card p-6 flex flex-col justify-between group relative overflow-hidden min-h-[250px]">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-green-500/10 rounded-full blur-2xl group-hover:bg-green-500/20 transition-colors"></div>
+
+                    <div class="mb-4 relative z-10">
+                        <h3 class="text-xl font-bold text-white">Manager Inbox</h3>
+                        <p class="text-gray-400 text-sm mt-1">One-tap approvals for your team.</p>
+                    </div>
+
+                    <div class="relative z-10 flex flex-col gap-2">
+                        <div class="p-3 bg-gray-800/90 backdrop-blur-sm rounded-lg border-l-4 border-l-purple-500 border border-gray-700 shadow-lg transform transition-transform duration-300 group-hover:-translate-y-1">
+                            <div class="flex justify-between items-start mb-2">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <p class="font-bold text-gray-200 text-sm">Jane Cooper</p>
+                                        <span class="text-[10px] border border-gray-600 px-1.5 py-0.5 rounded text-gray-400 bg-gray-700/50">R&D</span>
+                                    </div>
+                                </div>
+                                <span class="text-xs font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400">Vacation</span>
+                            </div>
+                            <p class="text-xs text-gray-400 mb-3 font-mono">
+                                <span class="text-gray-300 font-bold">15/12</span> ➔ <span class="text-gray-300 font-bold">18/12</span> 
+                                <span class="opacity-50 ml-1">(4 Days)</span>
+                            </p>
+                            <div class="flex gap-2 justify-end">
+                                <button class="text-[10px] px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-gray-300 border border-gray-600 rounded transition font-medium cursor-default">Reject</button>
+                                <button class="text-[10px] px-3 py-1.5 bg-gradient-to-r from-green-500 to-green-600 text-white font-bold rounded shadow-lg hover:shadow-green-500/30 transition transform hover:scale-105 cursor-pointer">Approve</button>
+                            </div>
+                        </div>
+
+                        <div class="p-3 bg-gray-800/40 rounded-lg border-l-4 border-l-blue-600 border border-gray-700 opacity-50 scale-95 origin-top -mt-2">
+                            <div class="flex justify-between items-center">
+                                <div class="flex items-center gap-2">
+                                    <p class="font-bold text-gray-400 text-sm">Cody Fisher</p>
+                                </div>
+                                <span class="text-xs font-bold text-blue-400">Sick Leave</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bento-card row-span-2 md:row-span-1 md:col-span-3 p-8 flex flex-col md:flex-row items-center justify-between overflow-hidden relative min-h-[600px] md:min-h-0">
+                    
+                    <div class="max-w-lg relative z-20 mb-0 md:mb-0 text-center md:text-left">
+                        <h3 class="text-3xl font-bold text-white mb-2">Works everywhere.</h3>
+                        <p class="text-gray-400 mb-6">Optimized for PWA. Install it on your iPhone or Android and access your team's status on the go.</p>
+                    </div>
+
+                    <div class="relative mt-8 mx-auto -mb-20 md:absolute md:mt-0 md:mx-0 md:-right-12 md:top-12 md:mb-0 w-64 md:w-72 bg-[#020617] border-[6px] border-gray-800 rounded-[2.5rem] shadow-2xl transform rotate-[-6deg] z-10 h-[450px] md:h-[450px] overflow-hidden left-auto translate-x-0 md:left-auto md:translate-x-0">
+                        <div class="absolute top-0 left-1/2 transform -translate-x-1/2 w-32 h-6 bg-gray-800 rounded-b-xl z-20"></div>
+                        <div class="pt-10 px-5 pb-4 bg-gray-900/50 border-b border-white/5">
+                            <div class="flex justify-between items-center">
+                                <span class="text-white font-bold text-lg">Update Week</span>
+                                <span class="text-xs text-purple-400">Dec 2025</span>
+                            </div>
+                        </div>
+                        <div class="p-5 space-y-3">
+                           <div class="flex items-center justify-between p-3 rounded-xl bg-gray-800/50 border border-gray-700/50">
+                                <div><p class="text-gray-300 text-sm font-medium">Sunday</p><p class="text-[10px] text-gray-500">10/12</p></div>
+                                <span class="px-2 py-1 bg-green-500/10 text-green-400 border border-green-500/20 text-xs rounded-md">Office</span>
+                           </div>
+                           <div class="flex items-center justify-between p-3 rounded-xl bg-gray-800/50 border border-gray-700/50">
+                                <div><p class="text-gray-300 text-sm font-medium">Monday</p><p class="text-[10px] text-gray-500">11/12</p></div>
+                                <span class="px-2 py-1 bg-blue-500/10 text-blue-400 border border-blue-500/20 text-xs rounded-md">Home</span>
+                           </div>
+                           <div class="flex items-center justify-between p-3 rounded-xl bg-gray-800/50 border border-gray-700/50">
+                                <div><p class="text-gray-300 text-sm font-medium">Tuesday</p><p class="text-[10px] text-gray-500">12/12</p></div>
+                                <span class="px-2 py-1 bg-red-500/10 text-red-400 border border-red-500/20 text-xs rounded-md">Sick</span>
+                           </div>
+                           <div class="mt-4 w-full py-3 bg-gradient-to-r from-purple-600 to-pink-600 rounded-xl text-white text-xs font-bold text-center shadow-lg shadow-purple-500/20">Save Changes</div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <section id="pricing" class="py-24 relative z-10">
+        <div class="max-w-7xl mx-auto px-6">
+            <div class="text-center mb-16 reveal">
+                <h2 class="font-heading text-3xl md:text-5xl font-bold mb-4">Simple Pricing. <br/><span class="text-gray-500">No hidden fees.</span></h2>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
+                
+                <div class="glass-panel rounded-3xl p-8 border border-white/5 flex flex-col relative group hover:border-blue-500/30 transition-colors reveal">
+                    <div class="absolute top-0 right-0 p-6 opacity-30">
+                        <svg class="w-16 h-16 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                    </div>
+                    <div class="mb-6">
+                        <span class="text-blue-400 font-bold tracking-wider text-xs uppercase">Pilot Program</span>
+                        <h3 class="text-3xl font-bold text-white mt-2">Free</h3>
+                        <p class="text-gray-400 text-sm mt-2">Perfect for testing with your team.</p>
+                    </div>
+                    <ul class="flex-1 space-y-3 mb-8 text-gray-300 text-sm">
+                        <li class="flex items-center gap-2"><svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Full access to all features</li>
+                        <li class="flex items-center gap-2"><svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Up to 10 users</li>
+                        <li class="flex items-center gap-2"><svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Requires invite code</li>
+                    </ul>
+                    <a href="mailto:louly.deliable@gmail.com?subject=Request%20Pilot%20Code" class="w-full py-3 rounded-xl border border-white/20 text-white font-bold text-center hover:bg-white/5 transition-colors block">Request Code</a>
+                </div>
+
+                <div class="glass-panel rounded-3xl p-8 border border-purple-500/50 flex flex-col relative transform md:-translate-y-4 shadow-[0_0_50px_-12px_rgba(168,85,247,0.3)] reveal" style="transition-delay: 100ms;">
+                    <div class="absolute top-0 right-0 p-6 opacity-30">
+                        <svg class="w-16 h-16 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                    </div>
+                    <div class="mb-6">
+                        <span class="text-purple-400 font-bold tracking-wider text-xs uppercase">Most Popular</span>
+                        <div class="flex items-baseline mt-2">
+                            <h3 class="text-4xl font-bold text-white">$1</h3>
+                            <span class="text-gray-400 ml-2 text-sm">/ user / mo</span>
+                        </div>
+                        <p class="text-gray-300 text-sm mt-2">Complete solution for growing teams.</p>
+                    </div>
+                    <ul class="flex-1 space-y-3 mb-8 text-gray-200 text-sm">
+                        <li class="flex items-center gap-2"><svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Unlimited users</li>
+                        <li class="flex items-center gap-2"><svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Advanced Analytics</li>
+                        <li class="flex items-center gap-2"><svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Priority Support</li>
+                        <li class="flex items-center gap-2"><svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Custom Setup</li>
+                    </ul>
+                    <a href="https://app.louly.co.il" class="w-full py-3 rounded-xl bg-purple-600 text-white font-bold text-center hover:bg-purple-500 transition-colors shadow-lg shadow-purple-500/20">Start Now</a>
+                </div>
+
+                <div class="glass-panel rounded-3xl p-8 border border-white/5 flex flex-col relative group hover:border-pink-500/30 transition-colors reveal" style="transition-delay: 200ms;">
+                    <div class="absolute top-0 right-0 p-6 opacity-30">
+                        <svg class="w-16 h-16 text-pink-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
+                    </div>
+                    <div class="mb-6">
+                        <span class="text-pink-400 font-bold tracking-wider text-xs uppercase">Enterprise</span>
+                        <h3 class="text-3xl font-bold text-white mt-2">Custom</h3>
+                        <p class="text-gray-400 text-sm mt-2">Dedicated instance & security.</p>
+                    </div>
+                    <ul class="flex-1 space-y-3 mb-8 text-gray-300 text-sm">
+                        <li class="flex items-center gap-2"><svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Dedicated Server</li>
+                        <li class="flex items-center gap-2"><svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Custom Domain</li>
+                        <li class="flex items-center gap-2"><svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> White Labeling</li>
+                        <li class="flex items-center gap-2"><svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> 24/7 SLA</li>
+                    </ul>
+                    <a href="mailto:louly.deliable@gmail.com?subject=Enterprise%20Inquiry" class="w-full py-3 rounded-xl border border-white/20 text-white font-bold text-center hover:bg-white/5 transition-colors block">Contact Us</a>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <footer class="border-t border-white/10 bg-[#020617] pt-16 pb-8 mt-20 relative z-10">
+        <div class="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-6">
+            <div class="flex items-center gap-2">
+                <span class="font-logo text-2xl font-bold text-white">louly</span>
+                <span class="text-gray-600">|</span>
+                <span class="text-gray-500 text-sm">© 2025 Louly Inc.</span>
+            </div>
+            <div class="flex gap-6 text-gray-400 text-sm items-center">
+                 <a href="mailto:louly.deliable@gmail.com" class="hover:text-purple-400 transition-colors">Contact Us</a>
+                 <span class="text-gray-700">/</span>
+                 <a href="#" class="hover:text-white transition-colors">Privacy</a>
+                 <a href="#" class="hover:text-white transition-colors">Terms</a>
+                 <a href="https://www.linkedin.com/company/110370146/admin/dashboard/" class="hover:text-white transition-colors">LinkedIn</a>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // --- 1. GSAP ANIMATIONS ---
+        gsap.registerPlugin(ScrollTrigger);
+
+        window.addEventListener("scroll", () => {
+            const nav = document.getElementById("navbar");
+            if (window.scrollY > 50) {
+                nav.classList.add("bg-gray-900/80", "backdrop-blur-md", "border-b", "border-white/5");
+            } else {
+                nav.classList.remove("bg-gray-900/80", "backdrop-blur-md", "border-b", "border-white/5");
+            }
+        });
+
+        gsap.from(".gsap-hero-el", { y: 50, opacity: 0, duration: 1, stagger: 0.15, ease: "power3.out", delay: 0.2 });
+        gsap.to(".app-mockup", { y: -20, duration: 3, repeat: -1, yoyo: true, ease: "sine.inOut" });
+        gsap.utils.toArray(".bento-card").forEach((card, i) => {
+            gsap.from(card, {
+                scrollTrigger: { trigger: card, start: "top 85%" },
+                y: 50, opacity: 0, duration: 0.8, ease: "back.out(1.7)", delay: i * 0.1
+            });
+        });
+
+        // Animate Stat Circles on scroll
+        gsap.utils.toArray(".stat-circle").forEach(circle => {
+            gsap.to(circle, {
+                scrollTrigger: { trigger: circle, start: "top 85%" },
+                strokeDashoffset: circle.dataset.to,
+                duration: 1.5,
+                ease: "power2.out"
+            });
+        });
+        
+        // Animate Pricing Cards
+        gsap.utils.toArray(".reveal").forEach((el, i) => {
+             gsap.from(el, {
+                scrollTrigger: { trigger: el, start: "top 90%" },
+                y: 30, opacity: 0, duration: 0.6, ease: "power2.out", delay: i * 0.1
+            });
+        });
+
+        // --- SPOTLIGHT MOUSE EFFECT ---
+        document.querySelectorAll('.bento-card, .glass-panel').forEach(card => {
+            card.addEventListener('mousemove', e => {
+                const rect = card.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                card.style.setProperty('--mouse-x', `${x}px`);
+                card.style.setProperty('--mouse-y', `${y}px`);
+            });
+        });
+
+        // --- 2. REAL APP DATA FOR TEAM VIEW ---
+        const employees = [
+            { name: "Jane Doe" },
+            { name: "Noam Levi" },
+            { name: "Sarah Connor" },
+            { name: "Mike Ross" },
+            { name: "Emily Blunt" }
+        ];
+
+        // Specific Tailwind Classes from your Index.html
+        const statusClasses = {
+            "Office": "bg-green-100 text-green-800",
+            "Home": "bg-blue-100 text-blue-800",
+            "Vacation": "bg-red-100 text-red-800",
+            "Sick": "bg-yellow-100 text-yellow-800", // Changed to Yellow (was red)
+            "Trip": "bg-purple-100 text-purple-800",
+            "Half": "bg-yellow-100 text-yellow-800",
+            "Half Day": "bg-yellow-100 text-yellow-800"
+        };
+        const statuses = Object.keys(statusClasses);
+
+        const tbody = document.getElementById('hero-table-body');
+        employees.forEach((user, idx) => {
+            let rowHtml = `<tr class="transition-colors hover:bg-white/5 border-b border-white/5">`;
+            // Sticky Col
+            rowHtml += `<td class="sticky-col py-3 px-4 whitespace-nowrap text-sm text-gray-200 border-r border-white/5" style="background-color: #0f172a;">
+                <div class="font-bold">${user.name}</div>
+            </td>`;
+            
+            for(let i=0; i<5; i++) {
+                const rand = Math.random();
+                let s = "Office";
+                if (rand > 0.60) s = "Home";
+                if (rand > 0.80) s = "Vacation";
+                if (rand > 0.90) s = "Sick";
+                if (rand > 0.94) s = "Half Day";
+                if (rand > 0.97) s = "Sick"; // Changed "Team Event" to "Sick"
+
+                const pillClass = statusClasses[s] || "bg-gray-100 text-gray-800";
+
+                rowHtml += `<td class="py-3 px-2 text-center relative group">
+                    <span class="status-pill ${pillClass} scale-90 sm:scale-100">${s}</span>
+                </td>`;
+            }
+            rowHtml += `</tr>`;
+            tbody.innerHTML += rowHtml;
+        });
+
+        // Live Animation
+        setInterval(() => {
+            const pills = document.querySelectorAll('.status-pill');
+            const randomPill = pills[Math.floor(Math.random() * pills.length)];
+            
+            if(!randomPill.classList.contains('updating')) {
+                randomPill.classList.add('updating');
+                setTimeout(() => {
+                    const rand = Math.random();
+                    let newStatus = "Office";
+                    if (rand > 0.60) newStatus = "Home";
+                    if (rand > 0.80) newStatus = "Vacation";
+                    
+                    randomPill.textContent = newStatus;
+                    randomPill.className = `status-pill ${statusClasses[newStatus]} scale-90 sm:scale-100 updated`;
+                    randomPill.classList.remove('updating');
+                    setTimeout(() => randomPill.classList.remove('updated'), 500);
+                }, 300);
+            }
+        }, 1200);
+
+        // --- 3. CALENDAR POPULATION (More Realistic Data) ---
+        const calendarGrid = document.getElementById('bento-calendar-grid');
+        
+        // Define realistic events
+        // Define realistic events
+        const calendarEvents = [
+            { day: 2, name: "Sarah", type: "Vacation", color: "bg-red-500" },
+            { day: 3, name: "Sarah", type: "Vacation", color: "bg-red-500" },
+            { day: 4, name: "Sarah", type: "Vacation", color: "bg-red-500" },
+            { day: 10, name: "Mike", type: "Vacation", color: "bg-red-500" },
+            { day: 11, name: "Mike", type: "Vacation", color: "bg-red-500" },
+            { day: 12, name: "Mike", type: "Vacation", color: "bg-red-500" },
+            { day: 15, name: "John", type: "Sick", color: "bg-orange-500" },
+            { day: 20, name: "Team Event", type: "Happy Hour", color: "bg-purple-500" },
+            { day: 8, name: "David", type: "Home", color: "bg-blue-500" },
+            // Removed "Office" entries (Lisa, All Hands)
+            // Added new "Day Off" entry for Alex:
+            { day: 22, name: "Alex", type: "Day Off", color: "bg-yellow-500" }
+        ];
+
+        for(let i=1; i<=35; i++) {
+            const day = i - 2; 
+            const cell = document.createElement('div');
+            
+            if (day <= 0 || day > 31) {
+                cell.className = "planner-day-cell other-month"; 
+            } else {
+                const isToday = day === 12;
+                cell.className = `planner-day-cell ${isToday ? 'today' : ''}`; 
+                
+                let content = `<div class="planner-day-number">${day}</div>`;
+                
+                // Add events for this day
+                const dayEvents = calendarEvents.filter(e => e.day === day);
+                dayEvents.forEach(evt => {
+                    // App Event Row Style
+                    // Using darker bg for readability in dark mode
+                    const bgStyle = `background-color: rgba(255,255,255,0.08); color: #eee;`;
+                    content += `
+                        <div class="planner-event-row" style="${bgStyle}">
+                            <span class="planner-dot ${evt.color}"></span>
+                            <span>${evt.name}</span>
+                        </div>
+                    `;
+                });
+                cell.innerHTML = content;
+            }
+            calendarGrid.appendChild(cell);
+        }
+
+        // Handle mailto links - prevent blank page and provide fallback
+        document.addEventListener('DOMContentLoaded', function() {
+            const mailtoLinks = document.querySelectorAll('a[href^="mailto:"]');
+            
+            mailtoLinks.forEach(link => {
+                link.addEventListener('click', function(e) {
+                    // Let the browser try to open mailto first
+                    const email = 'louly.deliable@gmail.com';
+                    
+                    // After a short delay, check if user is still on page (mailto might have failed)
+                    setTimeout(() => {
+                        // Show a subtle notification
+                        if (document.hasFocus()) {
+                            // Copy email to clipboard as backup
+                            if (navigator.clipboard) {
+                                navigator.clipboard.writeText(email).then(() => {
+                                    // Create a temporary notification
+                                    const notification = document.createElement('div');
+                                    notification.innerHTML = `
+                                        <div style="position: fixed; bottom: 20px; right: 20px; background: rgba(168, 85, 247, 0.95); color: white; padding: 16px 24px; border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,0.3); z-index: 10000; font-family: 'Plus Jakarta Sans', sans-serif; backdrop-filter: blur(10px);">
+                                            📧 Email copied: <strong>${email}</strong>
+                                        </div>
+                                    `;
+                                    document.body.appendChild(notification);
+                                    setTimeout(() => notification.remove(), 3000);
+                                });
+                            }
+                        }
+                    }, 500);
+                });
+            });
+        });
+
+    </script>
+</body>
+</html>

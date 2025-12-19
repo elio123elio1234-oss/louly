@@ -1,0 +1,18 @@
+{
+  "projects": {
+    "default": "louly-f66ad"
+  },
+  "targets": {
+    "louly-f66ad": {
+      "hosting": {
+        "landing": [
+          "louly-f66ad"
+        ],
+        "app": [
+          "louly-app-login"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}
